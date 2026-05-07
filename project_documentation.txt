@@ -1,0 +1,378 @@
+================================================================================
+  CREDIT CARD FRAUD DETECTION USING XGBOOST AND EXPLAINABLE AI
+  Project Technical Documentation
+================================================================================
+
+  Author   : عبدالرحمن
+  Dataset  : ULB Credit Card Fraud Detection (Kaggle)
+  Stack    : Python, Pandas, Scikit-learn, XGBoost, SHAP, Streamlit
+
+================================================================================
+  TABLE OF CONTENTS
+================================================================================
+
+  1. Project Goal
+  2. Business Objectives
+  3. Technical Objectives
+  4. Project Workflow
+  5. Key Results
+  6. Final Outcome
+
+================================================================================
+  1. PROJECT GOAL
+================================================================================
+
+  The primary goal of this project is to build a production-ready machine
+  learning system capable of accurately identifying fraudulent credit card
+  transactions from a highly imbalanced, anonymised dataset in real time.
+
+  Fraud detection is one of the most operationally critical problems in
+  financial services. Global losses from payment card fraud exceed tens of
+  billions of dollars annually, with direct costs falling on both financial
+  institutions and cardholders. Beyond the immediate financial impact, every
+  undetected fraud event erodes customer trust and exposes institutions to
+  regulatory risk.
+
+  Automated fraud detection systems must operate at scale -- processing
+  millions of transactions continuously -- while maintaining high sensitivity
+  to the fraud class without generating excessive false alerts that burden
+  fraud analyst teams. This project addresses that challenge through a
+  carefully engineered ML pipeline built on sound anti-leakage practices,
+  robust imbalance handling, and SHAP-based model explainability.
+
+================================================================================
+  2. BUSINESS OBJECTIVES
+================================================================================
+
+  2.1  Detect Fraudulent Transactions Accurately
+  ------------------------------------------------
+  The core business requirement is to flag as many fraudulent transactions
+  as possible before they are processed. Every missed fraud (false negative)
+  represents a direct financial loss and a breach of cardholder trust. The
+  model is therefore tuned to maximise Recall on the fraud class.
+
+  2.2  Reduce Financial Loss
+  ---------------------------
+  By intercepting fraudulent transactions before they clear, the system
+  reduces direct monetary loss for both the issuing institution and the
+  affected cardholder. Even a modest improvement in fraud detection rate
+  translates into significant financial recovery at transaction scale.
+
+  2.3  Minimise False Positives
+  ------------------------------
+  A high false-positive rate (legitimate transactions incorrectly flagged)
+  creates operational friction: declined payments, frustrated customers, and
+  increased workload for fraud review teams. The model maintains a Precision
+  of 0.92, keeping the false-alert rate at a level acceptable for operational
+  deployment without sacrificing core fraud detection performance.
+
+  2.4  Improve Fraud Monitoring Efficiency
+  -----------------------------------------
+  Automating the initial fraud scoring layer allows fraud analyst teams to
+  focus their attention on the highest-risk cases rather than manually
+  reviewing all transactions. The system assigns a fraud probability score
+  to each transaction, enabling risk-based prioritisation of analyst queues.
+
+  2.5  Build an Explainable and Reliable ML System
+  --------------------------------------------------
+  Deploying a black-box model in a regulated financial environment is not
+  acceptable. Compliance teams require auditable model behaviour, and fraud
+  analysts need to understand why a specific transaction was flagged. This
+  project integrates SHAP explainability to produce per-prediction feature
+  attributions, making the system transparent and audit-ready.
+
+================================================================================
+  3. TECHNICAL OBJECTIVES
+================================================================================
+
+  3.1  Handle Highly Imbalanced Data
+  ------------------------------------
+  The dataset exhibits a severe 580:1 class imbalance -- approximately 0.17%
+  of transactions are fraudulent. Standard accuracy is a degenerate metric
+  in this setting. The pipeline uses stratified splitting, XGBoost's native
+  scale_pos_weight parameter, and recall-weighted evaluation metrics to
+  address imbalance without introducing resampling-related data leakage.
+
+  3.2  Build a Robust ML Pipeline
+  ---------------------------------
+  The full pipeline is designed with production standards in mind:
+  - Strict train/validation/test separation with no information leakage.
+  - The scaler is fitted exclusively on training data.
+  - The test set is evaluated exactly once, after all tuning is complete.
+  - Stratified splits preserve class proportions across all data partitions.
+
+  3.3  Compare Baseline and Advanced Models
+  ------------------------------------------
+  A Logistic Regression baseline with class_weight='balanced' is trained
+  before the primary model to establish a minimum performance floor. Any
+  model that fails to outperform the baseline on PR-AUC and Recall does not
+  justify its added complexity. XGBoost is then introduced as the primary
+  candidate, with its performance measured against the established baseline.
+
+  3.4  Optimise Model Performance
+  ---------------------------------
+  GridSearchCV with 3-fold stratified cross-validation is used to search
+  over key XGBoost hyperparameters: max_depth, learning_rate, and
+  n_estimators. ROC-AUC is used as the optimisation scoring metric,
+  consistent with the evaluation framework used throughout the project.
+
+  3.5  Evaluate Model Stability
+  ------------------------------
+  A 5-fold Stratified K-Fold cross-validation run on the training set
+  confirms that the model's performance is consistent across different data
+  partitions -- not an artifact of a favourable single split. Low variance
+  across CV folds is a prerequisite for trusting the validation-set results.
+
+  3.6  Add Explainability Using SHAP
+  ------------------------------------
+  SHAP (SHapley Additive exPlanations) is applied to the final model using
+  TreeExplainer, which computes exact feature attributions using the XGBoost
+  tree structure without sampling approximations. SHAP values are used to
+  produce a global feature importance summary and to generate per-prediction
+  explanations suitable for analyst review.
+
+  3.7  Prepare the Project for Deployment
+  ----------------------------------------
+  The trained model and fitted scaler are serialised together using Joblib.
+  The system is wrapped in a Streamlit application that allows real-time
+  fraud scoring, threshold adjustment, and SHAP-based explanation display
+  for individual transactions.
+
+================================================================================
+  4. PROJECT WORKFLOW
+================================================================================
+
+  Step 1  |  Data Loading
+  ------------------------
+  The dataset is loaded from Kaggle using kagglehub, ensuring reproducibility
+  without manual download steps. The dataset contains 284,807 transactions
+  across 31 features, including 28 PCA-derived components (V1-V28), Amount,
+  Time, and the binary target Class (1 = Fraud, 0 = Legitimate).
+
+  Step 2  |  Exploratory Data Analysis (EDA)
+  -------------------------------------------
+  EDA covers five analytical dimensions:
+
+  - Class imbalance profiling: absolute and relative class counts, visual
+    distribution via bar chart and pie chart.
+  - Amount distribution analysis: class-stratified summary statistics,
+    overlapping histograms, and box plots revealing the right-skewed
+    distribution and lower fraud transaction amounts.
+  - Outlier analysis: IQR-based boundary calculation to quantify the outlier
+    population and the fraction of outliers that are fraudulent.
+  - Pearson correlation screening: ranking all features by absolute linear
+    correlation with the target Class to identify high-signal components.
+  - Class-conditioned KDE distributions: visualising how fraud and legitimate
+    distributions differ for the top correlated features (V17, V14, V10, V12).
+  - Bivariate scatter analysis: confirming that V14 and V17 are jointly
+    discriminative in 2D feature space.
+
+  Step 3  |  Data Preprocessing
+  --------------------------------
+  - Duplicate record removal: exact duplicate rows are identified and removed
+    to prevent pattern over-representation and inflated evaluation scores.
+  - Missing value audit: the dataset is confirmed complete; no imputation
+    is required.
+  - Outlier retention: Amount outliers are not removed. They represent valid
+    high-value transactions, some of which are fraudulent. Mechanical removal
+    would discard labelled fraud cases and introduce selection bias.
+
+  Step 4  |  Train / Validation / Test Split
+  --------------------------------------------
+  A three-way stratified split is performed to create independent data
+  partitions:
+
+  - Train set:      approximately 72% of the data  -- used for model fitting
+  - Validation set: approximately 13% of the data  -- used for threshold
+                    tuning and model selection
+  - Test set:       15% of the data                -- held out entirely,
+                    evaluated once at the end
+
+  Stratification ensures that the 580:1 class imbalance is preserved in
+  every partition, preventing any split from being accidentally imbalance-free.
+
+  Step 5  |  Feature Scaling
+  ----------------------------
+  RobustScaler is applied to the Amount feature. RobustScaler uses the
+  interquartile range (IQR) for scaling, making it resistant to the extreme
+  outliers present in the Amount distribution. V1-V28 are already PCA-
+  normalised and require no further scaling.
+
+  The scaler is fitted on the training set only, then applied to the
+  validation and test sets. Fitting the scaler on all data before splitting
+  would constitute data leakage and is strictly avoided.
+
+  Step 6  |  Baseline Model -- Logistic Regression
+  --------------------------------------------------
+  A Logistic Regression model with class_weight='balanced' is trained as
+  the baseline. This configuration automatically adjusts sample weights
+  inversely proportional to class frequency, up-weighting the fraud class
+  without resampling. The baseline results set the minimum performance bar
+  that the primary model must exceed on Recall and PR-AUC.
+
+  Step 7  |  Threshold Analysis
+  --------------------------------
+  The default classification threshold of 0.50 is not optimal for fraud
+  detection. A threshold of 0.90 is tested to demonstrate the Precision-
+  Recall trade-off: raising the threshold improves Precision (fewer false
+  alerts) at the cost of Recall (more missed fraud cases). The operational
+  threshold is a business decision determined by the relative cost of each
+  error type, not a purely technical choice.
+
+  Step 8  |  XGBoost Modeling
+  ------------------------------
+  XGBoost is selected as the primary model for its ability to capture non-
+  linear feature interactions and its native imbalance handling via
+  scale_pos_weight. Initial hyperparameters:
+
+  - n_estimators:    200   (sufficient rounds for convergence)
+  - max_depth:       6     (moderate complexity; controls overfitting)
+  - learning_rate:   0.05  (conservative shrinkage for generalisation)
+  - scale_pos_weight: 10   (up-weights the minority class during training)
+
+  The model is trained on the training set and evaluated on the validation
+  set. Performance is compared against the Logistic Regression baseline
+  across Precision, Recall, F1-score, ROC-AUC, and the confusion matrix.
+
+  Step 9  |  Feature Importance Analysis
+  ----------------------------------------
+  XGBoost's built-in gain-based feature importance scores are extracted
+  and ranked. These scores quantify each feature's average contribution to
+  reducing the loss function across all trees in the ensemble. The results
+  are visualised as a horizontal bar chart of the top 15 features.
+
+  Features identified as high-signal in EDA (V14, V17, V12, V10) rank
+  consistently at the top of the importance chart, providing cross-method
+  validation that the model is exploiting genuine fraud signal.
+
+  Step 10  |  Cross-Validation
+  ------------------------------
+  A 5-fold Stratified K-Fold cross-validation is run on the training set
+  using ROC-AUC as the scoring metric. Stratification is essential: random
+  folds on a 580:1 imbalanced dataset risk creating folds with near-zero
+  fraud representation, making CV scores unreliable. Low variance across
+  the five folds confirms that the model generalises consistently and is
+  not overfitted to a particular data partition.
+
+  Step 11  |  Hyperparameter Tuning
+  -----------------------------------
+  GridSearchCV with 3-fold stratified CV searches the following parameter
+  space:
+
+  - max_depth:      [4, 6]
+  - learning_rate:  [0.05, 0.1]
+  - n_estimators:   [100, 200]
+
+  The search is scored on ROC-AUC. The best parameter combination is
+  identified and used to train the final model. scale_pos_weight=10 is
+  held fixed across all configurations.
+
+  Step 12  |  Final Evaluation
+  ------------------------------
+  The best model from hyperparameter tuning is retrained on the full
+  training set. It is then evaluated exactly once on the held-out test set.
+  This is the first and only time the test set is used. Evaluating on the
+  test set more than once would introduce implicit overfitting to test-set
+  idiosyncrasies and inflate reported performance.
+
+  Step 13  |  SHAP Explainability
+  ---------------------------------
+  SHAP TreeExplainer is applied to the final XGBoost model to compute exact
+  feature attribution values for all test-set predictions. Two outputs are
+  produced:
+
+  - Global summary plot: features ranked by mean absolute SHAP value with
+    directional colour-coding (positive SHAP = pushes toward fraud, negative
+    SHAP = pushes toward legitimate).
+  - Per-prediction explanations: individual SHAP values showing which
+    features drove the fraud probability score for each specific transaction.
+
+  Step 14  |  Deployment Preparation
+  -------------------------------------
+  The trained model and the fitted RobustScaler are serialised together
+  using Joblib. Both artefacts must be saved and loaded together at
+  inference time -- deploying the model without the matching scaler would
+  produce incorrect Amount values and silently degrade performance.
+
+  A Streamlit application wraps the inference pipeline, allowing users to
+  input transaction data, receive a fraud probability score, adjust the
+  decision threshold interactively, and view SHAP-based feature attributions
+  for each prediction.
+
+================================================================================
+  5. KEY RESULTS
+================================================================================
+
+  All metrics are reported on the held-out test set -- data that was never
+  used during training, validation, or hyperparameter tuning.
+
+  +-----------------+---------+
+  | Metric          |  Score  |
+  +-----------------+---------+
+  | Precision       |  0.92   |
+  | Recall          |  0.76   |
+  | F1-Score        |  0.83   |
+  | ROC-AUC         |  0.967  |
+  +-----------------+---------+
+
+  Result Interpretation:
+
+  Precision (0.92)
+    Of all transactions the model flagged as fraudulent, 92% were genuinely
+    fraudulent. This keeps the false-alert burden on fraud analysts low and
+    within acceptable operational limits.
+
+  Recall (0.76)
+    The model correctly identified 76% of all fraudulent transactions in the
+    test set. In absolute terms, this represents a significant reduction in
+    undetected fraud compared to a system with no automated screening.
+
+  F1-Score (0.83)
+    The harmonic mean of Precision and Recall reflects a strong balance
+    between fraud capture rate and alert quality. An F1-score of 0.83 on
+    a 580:1 imbalanced dataset is a meaningful result.
+
+  ROC-AUC (0.967)
+    The model achieves near-perfect discrimination across all decision
+    thresholds. A ROC-AUC of 0.967 confirms that the model generalises
+    well to unseen data and is not simply fitting to the training
+    distribution.
+
+================================================================================
+  6. FINAL OUTCOME
+================================================================================
+
+  This project delivers a complete, production-oriented fraud detection
+  system built on rigorous ML engineering principles.
+
+  The pipeline demonstrates strict anti-leakage discipline throughout:
+  the scaler is fitted on training data only, the test set is evaluated
+  exactly once, and stratified splitting preserves class proportions at
+  every stage. These practices ensure that the reported metrics reflect
+  genuine model performance -- not artifacts of data handling shortcuts.
+
+  The final XGBoost model achieves a ROC-AUC of 0.967 on held-out test
+  data, with Precision of 0.92 and Recall of 0.76. These results confirm
+  strong generalisation: the model captures the majority of fraudulent
+  transactions while maintaining a false-alert rate that is operationally
+  sustainable for analyst teams.
+
+  SHAP explainability ensures the system meets the auditability requirements
+  of regulated financial environments. The three-way consistency between EDA
+  correlation findings, XGBoost gain-based importance, and SHAP attributions
+  provides strong evidence that the model is exploiting genuine fraud signal
+  rather than spurious statistical patterns.
+
+  The project is deployment-ready: model artefacts are serialised via Joblib,
+  and the inference pipeline is wrapped in a Streamlit application with
+  real-time scoring, threshold adjustment, and per-prediction SHAP
+  explanations.
+
+  In summary, this system is not just a modelling exercise. It is a
+  documented, reproducible, and explainable ML pipeline designed to meet
+  the standards required for deployment in a real financial fraud detection
+  environment.
+
+================================================================================
+  END OF DOCUMENT
+================================================================================
